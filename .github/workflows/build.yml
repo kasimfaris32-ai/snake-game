@@ -43,28 +43,46 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install buildozer==1.5.0 cython==0.29.36
 
-      - name: Use stable Android Build Tools
+      - name: Enable Android SDK license acceptance
         run: |
           python - <<'PY'
           from pathlib import Path
-          import buildozer.targets.android as android
+          import re
 
-          path = Path(android.__file__)
-          source = path.read_text()
+          path = Path("buildozer.spec")
+          lines = path.read_text().splitlines()
 
-          old = "available_packages = self._sdkmanager('--list')"
-          new = "available_packages = self._sdkmanager('--list', '--channel=0')"
+          start = next(
+              i for i, line in enumerate(lines)
+              if line.strip().lower() == "[app]"
+          )
 
-          if old not in source:
-              raise RuntimeError("Buildozer source did not match expected version")
+          end = next(
+              (
+                  i for i in range(start + 1, len(lines))
+                  if lines[i].strip().startswith("[")
+              ),
+              len(lines)
+          )
 
-          path.write_text(source.replace(old, new, 1))
-          print("Stable Android SDK channel enabled.")
+          found = False
+
+          for i in range(start + 1, end):
+              if re.match(
+                  r"^\s*#?\s*android\.accept_sdk_license\s*=",
+                  lines[i]
+              ):
+                  lines[i] = "android.accept_sdk_license = True"
+                  found = True
+
+          if not found:
+              lines.insert(end, "android.accept_sdk_license = True")
+
+          path.write_text("\n".join(lines) + "\n")
+          print("Android SDK licenses will be accepted automatically.")
           PY
 
       - name: Build with Buildozer
-        env:
-          ANDROIDSDK_ACCEPT_LICENSES: "1"
         run: |
           buildozer -v android debug
 
