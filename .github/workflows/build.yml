@@ -1,65 +1,70 @@
+
 name: Build Android App
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip
-          pip3 install --user --upgrade buildozer
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y \
+            git zip unzip \
+            build-essential \
+            openjdk-17-jdk \
+            autoconf \
+            libtool \
+            pkg-config \
+            zlib1g-dev \
+            libncurses5-dev \
+            libncursesw5-dev \
+            libtinfo5 \
+            cmake \
+            libffi-dev \
+            libssl-dev
 
-      - name: Fix Android Build Tools selection
+      - name: Install Buildozer
         run: |
-          python3 - <<'PY'
-          import importlib
+          python -m pip install --upgrade pip
+          python -m pip install buildozer==1.5.0 cython==0.29.36
+
+      - name: Use stable Android Build Tools
+        run: |
+          python - <<'PY'
           from pathlib import Path
+          import buildozer.targets.android as android
 
-          module = importlib.import_module(
-              "buildozer.targets.android"
-          )
-
-          path = Path(module.__file__)
+          path = Path(android.__file__)
           source = path.read_text()
 
-          old = "        return build_tools_versions"
-
-          new = """        stable_build_tools_versions = [
-            version for version in build_tools_versions
-            if not any(
-                tag in str(version).lower()
-                for tag in ("rc", "beta", "alpha")
-            )
-          ]
-
-          if not stable_build_tools_versions:
-              raise RuntimeError(
-                  "No stable Android Build Tools versions found"
-              )
-
-          return stable_build_tools_versions"""
+          old = "available_packages = self._sdkmanager('--list')"
+          new = "available_packages = self._sdkmanager('--list', '--channel=0')"
 
           if old not in source:
-              raise RuntimeError(
-                  "Could not locate Build Tools selection code"
-              )
+              raise RuntimeError("Buildozer source did not match expected version")
 
           path.write_text(source.replace(old, new, 1))
-          print("Stable Build Tools selection enabled.")
+          print("Stable Android SDK channel enabled.")
           PY
 
       - name: Build with Buildozer
+        env:
+          ANDROIDSDK_ACCEPT_LICENSES: "1"
         run: |
           buildozer -v android debug
 
