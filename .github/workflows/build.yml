@@ -17,6 +17,8 @@ jobs:
         run: rm -rf ~/.buildozer
 
       - name: Build with Buildozer
+        env:
+          ANDROIDSDK_ACCEPT_LICENSES: "1"
         run: |
           buildozer -v android debug
 
