@@ -1,4 +1,9 @@
-on: [push]
+name: Build Android App
+
+on:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
@@ -14,7 +19,10 @@ jobs:
           pip3 install --user --upgrade buildozer
 
       - name: Clean cache
-        run: rm -rf ~/.buildozer
+        run: |
+          rm -rf ~/.buildozer
+          rm -rf ~/.buildozer/android/platform/kivy-sdk
+          rm -rf ~/.buildozer/android/platform/android-sdk
 
       - name: Build with Buildozer
         env:
